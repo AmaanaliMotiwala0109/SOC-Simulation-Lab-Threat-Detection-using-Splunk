@@ -119,18 +119,10 @@ index=firewall
 
 > **Suspicious ≠ compromised.** An alert is a lead. Compromise is established only with corroborating evidence (e.g. successful logon from an unexpected source plus anomalous post-logon activity).
 
-## 6. Live Event-Capture Screenshots
-> **Illustrative UI — replace with actual lab capture.** The images below are generated mockups, **not** screenshots from a running Splunk instance. Capture instructions: [`assets/screenshots/README.md`](assets/screenshots/README.md).
-
-| | |
-|---|---|
-| ![](assets/screenshots/01-index-overview.png) | ![](assets/screenshots/02-live-event-search.png) |
-| ![](assets/screenshots/03-windows-4625.png) | ![](assets/screenshots/04-sysmon-eventid1.png) |
-| ![](assets/screenshots/05-linux-auth.png) | ![](assets/screenshots/06-detection-dashboard.png) |
 
 1 Index overview · 2 Live search · 3 Event 4625 · 4 Sysmon EID 1 · 5 Linux auth · 6 Dashboard
 
-## 7. Incident Investigation Workflow
+## 6. Incident Investigation Workflow
 1. **Triage** the alert: what fired, when, which host/source.
 2. **Scope** with pivot searches on host, user and `src_ip`.
 3. **Correlate** across indexes (Windows, Sysmon, Linux, firewall).
@@ -141,14 +133,14 @@ index=firewall
 
 Templates: [`incident-report-template.md`](incident-reports/incident-report-template.md) · Training example: [`simulated-incident.md`](incident-reports/simulated-incident.md) (**SIMULATED — NOT A REAL INCIDENT**).
 
-## 8. MITRE ATT&CK Mapping
+## 7. MITRE ATT&CK Mapping
 | Detection | Tactic | Technique | Index |
 |---|---|---|---|
 | Brute force | Credential Access | T1110 | wineventlog, linux |
 | Port scan | Discovery | T1046 | firewall |
 | Suspicious PowerShell | Execution | T1059.001 | sysmon |
 
-## 9. Installation and Configuration
+## 8. Installation and Configuration
 Step by step: [`docs/setup-guide.md`](docs/setup-guide.md). Config snippets (examples, untested): [`configs/README.md`](configs/README.md).
 
 **Safety:** isolated lab network, systems you own, benign tests only, snapshot VMs, never attack third-party systems.
@@ -158,10 +150,10 @@ Optional logic test with fabricated events:
 python3 scripts/generate-synthetic-events.py --out sample-data
 ```
 
-## 10. Testing and Validation
+## 9. Testing and Validation
 Use [`docs/validation-checklist.md`](docs/validation-checklist.md). No detection accuracy figures are claimed; results are reported only after real lab tests.
 
-## 11. Limitations and Future Improvements
+## 10. Limitations and Future Improvements
 **Limitations**
 - Small isolated lab; no production traffic or realistic baseline.
 - Static thresholds; false-positive rates unmeasured.
@@ -185,7 +177,7 @@ Replace the placeholders with your GitHub usernames and the parts each person ac
 
 Workflow: see [`CONTRIBUTING.md`](CONTRIBUTING.md) (branches + pull requests with peer review).
 
-## 12. Resume-Ready Description
+## 11. Resume-Ready Description
 Use **only after** the corresponding work is done and verified. Replace each N with the true count.
 
 **SOC Simulation Lab: Threat Detection using Splunk** | Splunk, Sysmon, Windows Event Logs, Kali Linux, MITRE ATT&CK
