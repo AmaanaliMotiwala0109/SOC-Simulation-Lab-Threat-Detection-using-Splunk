@@ -1,37 +1,38 @@
-# Validation Checklist
+# Validation and evidence checklist
 
-Tick items only when actually performed. Record dates and short notes. Leave unchecked otherwise.
+This checklist separates what is directly demonstrated by the committed screenshots from additional validation that has not been evidenced here.
 
-## Infrastructure
-- [ ] Splunk Enterprise installed and Web UI reachable
-- [ ] Indexes created: wineventlog, sysmon, linux, firewall
-- [ ] Receiving enabled on 9997
-- [ ] Windows UF connected (`splunk list forward-server`)
-- [ ] Linux UF connected
-- [ ] Sysmon installed and running
+## Demonstrated in committed screenshots
 
-## Ingestion
-- [ ] `index=wineventlog` returns events
-- [ ] `index=sysmon` returns Event ID 1
-- [ ] `index=linux` returns auth events
-- [ ] `index=firewall` returns events (or documented as not configured)
-- [ ] Field names confirmed with `| fieldsummary` and queries adjusted
+- [x] Windows Security Event ID 4625 events are searchable in Splunk.
+- [x] Failed-logon search results are visible in Splunk.
+- [x] Search aggregates events by source IP.
+- [x] Search reports targeted users, distinct-user count, first-seen and last-seen times.
+- [x] Search applies a threshold of `count >= 5`.
+- [x] Two saved alerts are shown as enabled.
+- [x] One saved alert is configured to run hourly at 15 minutes past the hour.
+- [x] Alert trigger condition is “Number of Results is greater than 0”.
+- [x] Evidence screenshots are stored in `assets/screenshots/`.
 
-## Detections (test each against real lab data)
-- [ ] brute-force.spl variant A (Windows)
-- [ ] brute-force.spl variant B (Linux)
-- [ ] possible-port-scan.spl
-- [ ] suspicious-powershell.spl
-- [ ] Thresholds reviewed against a benign baseline
-- [ ] False positives noted
+## Not established by the current evidence — validate before claiming
 
-## Alerts and reporting
-- [ ] Saved searches / alerts created
-- [ ] Dashboard created
-- [ ] Genuine screenshots captured and redacted
-- [ ] Incident report completed from a real lab run
+- [ ] Splunk installation/version and receiving configuration recorded.
+- [ ] Universal Forwarder connectivity and exact endpoint configuration documented.
+- [ ] Full Windows audit policy and event collection configuration documented.
+- [ ] Alert has fired during a controlled test and a triggered event is visible.
+- [ ] Alert notification delivery tested (email/webhook, if configured).
+- [ ] False-positive baseline measured and threshold tuned.
+- [ ] Linux SSH authentication ingestion and detection tested.
+- [ ] Firewall telemetry and port-scan detection tested.
+- [ ] Sysmon Event ID 1 ingestion and suspicious PowerShell detection tested.
+- [ ] A real lab investigation report completed from a captured alert.
 
 ## Evidence log
-| Date | Item | Result | Notes |
-|---|---|---|---|
-|  |  |  |  |
+
+| Date shown in capture | Evidence | Result / note |
+|---|---|---|
+| 19–20 Nov 2026 | Windows 4625 searches | 10 and 20 matching events shown in separate searches |
+| 20 Nov 2026 | Saved alert list | Two alerts shown as enabled |
+| 20 Nov 2026 | `schedule failed login` details | Hourly schedule at :15; no fired events shown at capture time |
+
+Do not tick an item merely because a configuration example or draft SPL file exists. Record only tests actually performed.

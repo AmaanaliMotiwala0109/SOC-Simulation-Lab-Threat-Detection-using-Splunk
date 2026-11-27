@@ -1,188 +1,151 @@
 # SOC Simulation Lab: Threat Detection and Incident Investigation Using Splunk
 
-A SOC home-lab project: forward Windows and Linux telemetry to **Splunk Enterprise**, write **SPL detections** mapped to **MITRE ATT&CK**, generate authorized test activity from Kali Linux, and document investigations as incident reports.
+**Status: Core Windows failed-logon detection implemented and demonstrated.**  
+This repository documents a hands-on SOC home lab using Splunk Enterprise and Windows Security Event Logs. The evidence below shows Event ID **4625** searches, aggregation by source IP, a threshold-based detection, and scheduled alert configuration.
 
-> **Project status:** design, detection content and documentation are complete. Deployment and validation are tracked in [`docs/validation-checklist.md`](docs/validation-checklist.md). Items are ticked only when actually performed. SPL here is **draft until tested** against real lab data. Mockup images are **illustrative**, not real captures.
+> **Scope and accuracy:** The screenshots are genuine captures supplied for this project. They demonstrate Windows failed-logon telemetry and Splunk alert configuration. They do **not** prove that every optional detection in this repository (Linux SSH, port scanning, or suspicious PowerShell) has been deployed or validated. Those remain extension work unless separately evidenced.
 
-![SOC Simulation Lab architecture](assets/soc-architecture.png)
+## Project at a glance
 
-## Table of Contents
-1. [Objectives](#1-project-objectives) · 2. [Architecture](#2-architecture-and-data-flow) · 3. [Tools](#3-tools-and-technologies) · 4. [Index design](#4-splunk-index-design) · 5. [Detections](#5-detection-use-cases-and-spl) · 6. [Screenshots](#6-live-event-capture-screenshots) · 7. [Investigation](#7-incident-investigation-workflow) · 8. [ATT&CK](#8-mitre-attck-mapping) · 9. [Install](#9-installation-and-configuration) · 10. [Validation](#10-testing-and-validation) · 11. [Limitations](#11-limitations-and-future-improvements) · [Contributors](#contributors) · 12. [Resume text](#12-resume-ready-description)
-
-## 1. Project Objectives
-- Centralize Windows, Sysmon, Linux and network telemetry in a SIEM.
-- Build and document detections for brute force, network service discovery and suspicious PowerShell.
-- Practice triage: correlate events, build timelines, identify IOCs, map to ATT&CK.
-- Produce incident reports and remediation recommendations.
-- Distinguish **suspicious activity** from **confirmed compromise**.
-
-## 2. Architecture and Data Flow
-Full detail: [`docs/architecture.md`](docs/architecture.md).
-
-| Path | Flow |
+| Item | Implemented / demonstrated |
 |---|---|
-| Windows | Security log + Sysmon → Universal Forwarder → Splunk (TCP 9997) |
-| Linux | auth.log / syslog → Universal Forwarder → Splunk (TCP 9997) |
-| Network | Firewall/network security events → Splunk |
-| Attack simulation | Kali → (Nmap, failed logins, safe PowerShell test on Windows host) → **appears as endpoint/network telemetry** |
-| Analyst | Splunk searches, alerts, dashboards → investigation → incident report |
+| SIEM | Splunk Enterprise |
+| Data source | Windows Security Event Log |
+| Detection event | Event ID 4625 — failed logon |
+| Detection logic | Group failed logons by source IP; identify repeated attempts |
+| Investigation fields | Source IP, targeted account, distinct users, first seen, last seen |
+| Alerting | Saved searches/alerts are enabled; one alert is configured to run hourly at 15 minutes past the hour |
+| Threshold shown | `count >= 5` |
+| Evidence | Five genuine Splunk screenshots in [`assets/screenshots/`](assets/screenshots/) |
 
-Blue arrows in the diagram are log collection; red dashed arrows are authorized attack simulation (not log data).
+## Evidence from the lab
 
-## 3. Tools and Technologies
-| Tool | Purpose |
-|---|---|
-| Splunk Enterprise | SIEM: index, search, alert, dashboard |
-| Splunk Universal Forwarder | Log shipping from endpoints |
-| Sysmon | Endpoint process/network telemetry |
-| Windows Event Logs | Authentication and system events |
-| Linux syslog / auth.log | Linux authentication and system events |
-| Kali Linux (Nmap) | Authorized test activity |
-| SPL | Detection queries |
-| MITRE ATT&CK | Technique mapping |
+### 1. Windows Event ID 4625 events
 
-## 4. Splunk Index Design
-These are **proposed names**; create and configure them in Splunk first (see [`configs/README.md`](configs/README.md)).
+The raw event search shows repeated Windows failed-logon events (`EventCode=4625`) with host and workstation context.
 
-| Index | Content |
-|---|---|
-| `wineventlog` | Windows Security events |
-| `sysmon` | Sysmon endpoint telemetry |
-| `linux` | Linux authentication and system logs |
-| `firewall` | Firewall / network security events |
+![Windows Event ID 4625 results](assets/screenshots/01-windows-4625-events.jpg)
 
-Field names (`user`, `src_ip`, `EventCode`, `Image`, `CommandLine`, ...) and sourcetypes depend on the add-ons and configuration in use. Confirm with `| fieldsummary` and adjust queries. **These searches are untested until run against corresponding data.**
+### 2. Threshold-based failed-logon search
 
-## 5. Detection Use Cases and SPL
-Files in [`detections/`](detections/). All are drafts.
+The statistics view shows 10 matching failed-logon events in the selected 24-hour search window. The SPL groups events by source IP and applies a threshold of five or more events.
 
-**Baseline searches**
+![Failed logon threshold search](assets/screenshots/02-failed-logon-threshold-search.jpg)
+
+### 3. Source IP and targeted-user aggregation
+
+A focused 15-minute search returned 20 matching events in the captured time window. The results include event count, targeted-user values, distinct-user count, first-seen and last-seen timestamps. The source IP is redacted in the public evidence image.
+
+![Source IP and targeted-user aggregation](assets/screenshots/03-source-ip-user-aggregation.jpg)
+
+### 4. Saved alerts
+
+The Splunk alert list shows two enabled saved alerts, including **SOC - Repeated Windows Failed Logons** and **schedule failed login**.
+
+![Enabled saved alerts](assets/screenshots/04-saved-alerts-enabled.jpg)
+
+### 5. Scheduled alert configuration
+
+The `schedule failed login` alert is configured as a scheduled search that runs hourly, 15 minutes past the hour. Its trigger condition is **Number of Results is greater than 0**, with an action to add the result to Triggered Alerts.
+
+**Important:** At the time of this capture, Splunk displayed “There are no fired events for this alert.” The screenshots demonstrate the saved alert configuration, not a confirmed alert notification/firing.
+
+![Scheduled alert configuration](assets/screenshots/05-scheduled-alert-details.jpg)
+
+## Detection logic
+
+The demonstrated search normalizes possible source-IP and account field names, aggregates failed logons by source IP, filters for at least five events, and reports the first and last observed times.
+
 ```spl
-index=wineventlog (EventCode=4625 OR EventID=4625)
-| stats count by host, user, src_ip
+index=* source="WinEventLog:Security" EventCode=4625 earliest=-15m
+| eval src_ip=coalesce(Source_Network_Address, src_ip, IpAddress)
+| eval target_user=coalesce(Account_Name, TargetUserName, user)
+| stats count values(target_user) as targeted_users
+        dc(target_user) as distinct_users
+        earliest(_time) as first_seen
+        latest(_time) as last_seen
+        by src_ip
+| where count >= 5
+| convert ctime(first_seen) ctime(last_seen)
 | sort - count
 ```
-```spl
-index=sysmon (EventCode=1 OR EventID=1)
-| table _time host User Image CommandLine ParentImage
-| sort - _time
-```
-```spl
-index=linux
-| search "Failed password" OR "Accepted password"
-| table _time host source message
-| sort - _time
-```
-```spl
-index=firewall
-| bin _time span=1m
-| stats dc(dest_port) as unique_ports count by _time src_ip dest_ip
-| where unique_ports >= 15
-| sort - unique_ports
-```
 
-### 5.1 Brute-force attempts — T1110 (`detections/brute-force.spl`)
-| Item | Detail |
-|---|---|
-| Objective | Find repeated authentication failures from one source |
-| Telemetry | Windows 4625 (`wineventlog`); sshd "Failed password" (`linux`) |
-| SPL | `index=wineventlog EventCode=4625 \| bin _time span=5m \| stats count as failures dc(user) as accounts by _time host src_ip \| where failures >= 10` (full variants in file) |
-| Expected result | A row per source/host/5-min window exceeding the threshold during a controlled failed-login test |
-| False positives | Mistyped passwords, expired service-account credentials, scripts with stale passwords, vulnerability scanners |
-| Investigation | Identify source; check if it is a known/authorized host; look for 4624 from the same source after failures; check targeted accounts (single vs many); review activity after any success |
-| ATT&CK | Credential Access — T1110 Brute Force |
-| Remediation | Lockout/throttling policy, MFA, restrict exposed services (RDP/SSH), block abusive source, reset credentials if a success followed |
+Field availability depends on the Windows event input and Splunk field extractions. The query above reflects the search visible in the supplied evidence. Review the extracted fields in your own Splunk environment before reusing it.
 
-### 5.2 Network service discovery — T1046 (`detections/possible-port-scan.spl`)
-| Item | Detail |
-|---|---|
-| Objective | Detect one source touching many ports/hosts quickly |
-| Telemetry | Network/firewall connection logs with `src_ip`, `dest_ip`, `dest_port` |
-| SPL | Baseline search above (≥15 unique ports/min) |
-| Expected result | The Kali address listed with unique-port count during an `nmap` test |
-| False positives | Vulnerability scanners, monitoring tools, load balancers, backup/discovery software |
-| Investigation | Confirm source ownership; check ports targeted; check follow-up connections or logons from the same source; compare with change/scan schedules |
-| ATT&CK | Discovery — T1046 Network Service Discovery |
-| Remediation | Segment network, restrict exposed services, rate-limit/block source, allow-list approved scanners |
+### What the detection means
 
-### 5.3 Suspicious PowerShell — T1059.001 (`detections/suspicious-powershell.spl`)
-| Item | Detail |
-|---|---|
-| Objective | Flag PowerShell launched with common obfuscation/download/hidden-window patterns |
-| Telemetry | Sysmon Event ID 1 (optionally Script Block Logging 4104) |
-| SPL | Sysmon EID 1 where `Image` is powershell/pwsh and `CommandLine` contains `-EncodedCommand`, `DownloadString`, `IEX`, hidden window, etc. |
-| Expected result | The benign encoded test command from [`docs/setup-guide.md`](docs/setup-guide.md) shows in results |
-| False positives | Admin scripts, software deployment, management agents, legitimate encoded commands |
-| Investigation | Decode the command; review `ParentImage` and user; look for network connections and child processes in Sysmon; check script block logs |
-| ATT&CK | Execution — T1059.001 PowerShell |
-| Remediation | Constrained Language Mode, script block logging, application control, restrict PowerShell for standard users, isolate host if malicious |
+- **4625** records a failed logon attempt.
+- A high number of failures associated with one source IP can indicate password guessing or brute-force activity.
+- `distinct_users` helps distinguish repeated attempts against one account from attempts against multiple accounts.
+- `first_seen` and `last_seen` help establish the observed time window.
 
-> **Suspicious ≠ compromised.** An alert is a lead. Compromise is established only with corroborating evidence (e.g. successful logon from an unexpected source plus anomalous post-logon activity).
+**An alert is not proof of compromise.** Analysts should validate the source, identify targeted accounts, check for subsequent successful logons (4624), review endpoint activity, and determine whether the activity was authorized.
 
+## MITRE ATT&CK
 
-1 Index overview · 2 Live search · 3 Event 4625 · 4 Sysmon EID 1 · 5 Linux auth · 6 Dashboard
-
-## 6. Incident Investigation Workflow
-1. **Triage** the alert: what fired, when, which host/source.
-2. **Scope** with pivot searches on host, user and `src_ip`.
-3. **Correlate** across indexes (Windows, Sysmon, Linux, firewall).
-4. **Timeline** the events and extract **IOCs**.
-5. **Map** to ATT&CK, state confidence.
-6. **Decide**: close, monitor, escalate or contain.
-7. **Report** and recommend remediation.
-
-Templates: [`incident-report-template.md`](incident-reports/incident-report-template.md) · Training example: [`simulated-incident.md`](incident-reports/simulated-incident.md) (**SIMULATED — NOT A REAL INCIDENT**).
-
-## 7. MITRE ATT&CK Mapping
-| Detection | Tactic | Technique | Index |
+| Tactic | Technique | ID | Evidence status |
 |---|---|---|---|
-| Brute force | Credential Access | T1110 | wineventlog, linux |
-| Port scan | Discovery | T1046 | firewall |
-| Suspicious PowerShell | Execution | T1059.001 | sysmon |
+| Credential Access | Brute Force | T1110 | Relevant detection use case; ATT&CK mapping is analytical context, not proof of an attack |
 
-## 8. Installation and Configuration
-Step by step: [`docs/setup-guide.md`](docs/setup-guide.md). Config snippets (examples, untested): [`configs/README.md`](configs/README.md).
+## Repository contents
 
-**Safety:** isolated lab network, systems you own, benign tests only, snapshot VMs, never attack third-party systems.
-
-Optional logic test with fabricated events:
-```bash
-python3 scripts/generate-synthetic-events.py --out sample-data
+```text
+.
+├── assets/
+│   ├── screenshots/       # Genuine Splunk evidence captures
+│   └── soc-architecture.png
+├── configs/               # Example Splunk / Universal Forwarder configuration
+├── detections/            # SPL detection drafts and extensions
+├── docs/
+│   ├── architecture.md
+│   ├── setup-guide.md
+│   └── validation-checklist.md
+├── incident-reports/      # Incident report template and clearly labelled scenario
+├── sample-data/
+├── scripts/
+└── README.md
 ```
 
-## 9. Testing and Validation
-Use [`docs/validation-checklist.md`](docs/validation-checklist.md). No detection accuracy figures are claimed; results are reported only after real lab tests.
+## Optional extensions (not claimed as validated)
 
-## 10. Limitations and Future Improvements
-**Limitations**
-- Small isolated lab; no production traffic or realistic baseline.
-- Static thresholds; false-positive rates unmeasured.
-- Port-scan detection depends on having network/firewall telemetry with the expected fields.
-- Mockups are illustrative until replaced.
+The repository also contains draft SPL examples for:
+- Linux SSH failed-password detection.
+- Network port-scan / service-discovery detection.
+- Suspicious PowerShell process detection using Sysmon.
 
-**Future work**
-- Convert detections to scheduled alerts with throttling and notable-event fields.
-- Add Windows Firewall / Zeek / Suricata data to `firewall`.
-- CIM data-model mapping; risk-based alerting.
-- Additional ATT&CK coverage (persistence, lateral movement); Sigma rule conversion.
-- Measure detection results against repeatable test cases.
+These require their corresponding telemetry, field mappings, controlled tests, and evidence before they should be described as completed detections.
 
-## Contributors
-Replace the placeholders with your GitHub usernames and the parts each person actually worked on.
+## Reproduce / extend the lab
 
-| Contributor | GitHub | Areas owned |
-|---|---|---|
-| Amaanali Motiwala | [@AmaanaliMotiwala0109](https://github.com/AmaanaliMotiwala0109) | e.g. Splunk server, Windows + Sysmon forwarder, brute-force and PowerShell detections |
-| Vedant Patel | [@Vedantp29](https://github.com/Vedantp29) | e.g. Linux forwarder, Kali tests, port-scan detection, dashboard |
+1. Configure Splunk to receive the Windows Security events you intend to monitor.
+2. Confirm that Event ID 4625 is searchable and inspect available fields.
+3. Run the SPL above and adjust field names if your event schema differs.
+4. Save the search as an alert with a suitable schedule and trigger condition.
+5. Generate only controlled failed-login test events on systems you own.
+6. Review the results, document false positives, and capture redacted evidence.
+7. Use [`docs/validation-checklist.md`](docs/validation-checklist.md) to record additional work.
 
-Workflow: see [`CONTRIBUTING.md`](CONTRIBUTING.md) (branches + pull requests with peer review).
+See [`docs/setup-guide.md`](docs/setup-guide.md) and [`configs/README.md`](configs/README.md) for setup notes. Use an isolated lab network, test accounts, and systems you own or are authorized to assess.
 
-## 11. Resume-Ready Description
-Use **only after** the corresponding work is done and verified. Replace each N with the true count.
+## Limitations
 
-**SOC Simulation Lab: Threat Detection using Splunk** | Splunk, Sysmon, Windows Event Logs, Kali Linux, MITRE ATT&CK
-- Built a SOC lab forwarding Windows and Linux logs to Splunk via Universal Forwarders, with Sysmon for endpoint visibility.
-- Wrote N custom SPL detections for brute force (T1110), port scanning (T1046) and suspicious PowerShell (T1059.001), mapped to MITRE ATT&CK.
-- Investigated N simulated attacks and documented incident reports with timelines, IOCs and remediation.
+- The supplied evidence focuses on Windows Event ID 4625.
+- A scheduled alert configuration is visible, but the alert-detail screenshot shows no fired events at capture time.
+- The source IP is redacted in the public evidence screenshots.
+- Linux, firewall, port-scan, and Sysmon/PowerShell detections are optional drafts and are not represented as validated by the evidence in this repository.
+- Thresholds should be tuned against normal activity to reduce false positives.
 
-Honesty notes: this repo contains 3 detection files; "alerts" is accurate only once you create saved alerts; "investigated N attacks" requires N completed reports from real lab runs.
+## Resume-ready project entry
+
+**SOC Simulation Lab: Threat Detection and Incident Investigation Using Splunk**  
+*Splunk Enterprise, SPL, Windows Security Event Logs, Event ID 4625, MITRE ATT&CK*
+
+- Built a Splunk-based Windows failed-logon monitoring workflow using Security Event ID 4625.
+- Developed SPL searches to aggregate failed logons by source IP and identify targeted accounts, distinct users, and first/last-seen timestamps.
+- Configured scheduled Splunk alerts with a threshold-based trigger and documented the detection workflow using redacted SIEM screenshots.
+
+Only include the scheduled-alert bullet if you retain the saved alert configuration shown in the screenshots and can explain its schedule and trigger condition in an interview.
+
+## Attribution
+
+This repository is a fork of [Vedantp29/SOC-Simulation-Lab-Threat-Detection-using-Splunk](https://github.com/Vedantp29/SOC-Simulation-Lab-Threat-Detection-using-Splunk). Retain appropriate attribution to the original repository and its contributors when publishing your changes.

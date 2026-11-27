@@ -1,27 +1,15 @@
-# Screenshots
+# Evidence screenshots
 
-## Status
+These five JPEG files are genuine Splunk UI captures supplied for this project. They document the Windows failed-logon detection workflow.
 
-The PNGs in this folder named `01-…` to `06-…` are **illustrative mockups** generated for layout
-purposes. Each is labelled **"Illustrative UI — replace with actual lab capture"**.
-They are **not** screenshots from a running Splunk instance.
-
-## Replace them with genuine captures
-
-After Splunk is installed and the forwarders are sending data:
-
-1. Run the search shown in each mockup (see `detections/` and the main README) in *Search & Reporting*.
-2. Set the time range to something visible (e.g. *Last 15 minutes*) and keep the search bar and time picker in frame.
-3. Capture the window (Windows: `Win+Shift+S`; macOS: `Cmd+Shift+4`).
-4. **Redact** public IPs, real usernames, hostnames you do not want public, licence keys and tokens.
-5. Save using the same filename, overwriting the mockup, and commit.
-6. Remove the "illustrative" wording from the README section once **all** images are genuine.
-
-| File | Capture |
+| File | What it demonstrates |
 |---|---|
-| `01-index-overview.png` | `\| eventcount summarize=false index=* \| dedup index` |
-| `02-live-event-search.png` | Search across the four indexes with timeline visible |
-| `03-windows-4625.png` | Failed-logon search (Windows) |
-| `04-sysmon-eventid1.png` | Sysmon Event ID 1 table |
-| `05-linux-auth.png` | Linux auth events |
-| `06-detection-dashboard.png` | Your actual dashboard |
+| `01-windows-4625-events.jpg` | Windows Security Event ID 4625 search results and event context |
+| `02-failed-logon-threshold-search.jpg` | Statistics search with a `count >= 5` threshold; 10 matching events shown |
+| `03-source-ip-user-aggregation.jpg` | Focused 15-minute aggregation; 20 matching events and two distinct users shown |
+| `04-saved-alerts-enabled.jpg` | Two enabled saved alerts in Splunk |
+| `05-scheduled-alert-details.jpg` | Hourly schedule, trigger condition, and Triggered Alerts action |
+
+**Privacy:** the source IP is redacted in the two screenshots where it appears. Review all evidence again before publishing if your lab contains any identifying hostnames, usernames, or addresses.
+
+**Evidence limitation:** the alert detail capture explicitly says there were no fired events for that alert at capture time. It proves configuration, not a delivered notification or confirmed alert firing. The captures do not validate the optional Linux, port-scan, or PowerShell detections.
